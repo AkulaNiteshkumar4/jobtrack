@@ -33,6 +33,9 @@ const initialJobs = [
 ];
 
 function App() {
+  const [currentPage, setCurrentPage] = useState(
+    () => window.location.hash.slice(1) || "dashboard"
+  );
   const [jobs, setJobs] = useState(() => {
     const savedJobs = localStorage.getItem("jobtrack-jobs");
     return savedJobs ? JSON.parse(savedJobs) : initialJobs;
@@ -58,6 +61,19 @@ function App() {
     localStorage.setItem("jobtrack-jobs", JSON.stringify(jobs));
   }, [jobs]);
 
+  useEffect(() => {
+    function handleHashChange() {
+      setCurrentPage(window.location.hash.slice(1) || "dashboard");
+    }
+
+    window.addEventListener("hashchange", handleHashChange);
+    window.addEventListener("popstate", handleHashChange);
+    return () => {
+      window.removeEventListener("hashchange", handleHashChange);
+      window.removeEventListener("popstate", handleHashChange);
+    };
+  }, []);
+
   const total = jobs.length;
   const interviews = jobs.filter(
     (job) => job.status === "Interview"
@@ -69,16 +85,27 @@ function App() {
     (job) => job.status === "Rejected"
   ).length;
 
+  const matchesSearch = (job) =>
+    job.company.toLowerCase().includes(search.toLowerCase()) ||
+    job.role.toLowerCase().includes(search.toLowerCase());
+
   const filteredJobs = jobs.filter((job) => {
-    const matchesSearch =
-      job.company.toLowerCase().includes(search.toLowerCase()) ||
-      job.role.toLowerCase().includes(search.toLowerCase());
+    const matchesFilter = filter === "All" || job.status === filter;
 
-    const matchesFilter =
-      filter === "All" || job.status === filter;
-
-    return matchesSearch && matchesFilter;
+    return matchesSearch(job) && matchesFilter;
   });
+  const interviewJobs = jobs.filter(
+    (job) => job.status === "Interview" && matchesSearch(job)
+  );
+  const visibleJobs = currentPage === "interviews" ? interviewJobs : filteredJobs;
+
+  function navigateTo(page) {
+    if (window.location.hash !== `#${page}`) {
+      window.history.pushState(null, "", `#${page}`);
+    }
+    setCurrentPage(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -140,13 +167,40 @@ function App() {
         </div>
 
         <nav className="nav-menu">
-          <a href="#dashboard" className="nav-item active">
+          <a
+            href="#dashboard"
+            onClick={(event) => {
+              event.preventDefault();
+              navigateTo("dashboard");
+            }}
+            className={`nav-item ${currentPage === "dashboard" ? "active" : ""}`}
+            aria-current={currentPage === "dashboard" ? "page" : undefined}
+            title="Dashboard"
+          >
             <span>▦</span> Dashboard
           </a>
-          <a href="#applications" className="nav-item">
+          <a
+            href="#applications"
+            onClick={(event) => {
+              event.preventDefault();
+              navigateTo("applications");
+            }}
+            className={`nav-item ${currentPage === "applications" ? "active" : ""}`}
+            aria-current={currentPage === "applications" ? "page" : undefined}
+            title="Applications"
+          >
             <span>▤</span> Applications
           </a>
-          <a href="#applications" className="nav-item">
+          <a
+            href="#interviews"
+            onClick={(event) => {
+              event.preventDefault();
+              navigateTo("interviews");
+            }}
+            className={`nav-item ${currentPage === "interviews" ? "active" : ""}`}
+            aria-current={currentPage === "interviews" ? "page" : undefined}
+            title="Interviews"
+          >
             <span>◷</span> Interviews
           </a>
         </nav>
@@ -166,7 +220,13 @@ function App() {
         <header className="topbar">
           <div>
             <p className="eyebrow">CAREER MANAGEMENT</p>
-            <h1>Dashboard</h1>
+            <h1>
+              {currentPage === "interviews"
+                ? "Interviews"
+                : currentPage === "applications"
+                  ? "Applications"
+                  : "Dashboard"}
+            </h1>
           </div>
 
           <button
@@ -181,25 +241,36 @@ function App() {
           </button>
         </header>
 
-        <section className="welcome-section">
-          <div>
-            <h2>Welcome back! 👋</h2>
-            <p>Keep track of your job search and career progress.</p>
-          </div>
-        </section>
+        {currentPage === "dashboard" && (
+          <>
+            <section className="welcome-section">
+              <div>
+                <h2>Welcome back! 👋</h2>
+                <p>Keep track of your job search and career progress.</p>
+              </div>
+            </section>
 
-        <section className="stats-grid">
-          <StatCard title="Total Applications" value={total} icon="▤" />
-          <StatCard title="Interviews" value={interviews} icon="◷" />
-          <StatCard title="Offers" value={offers} icon="✧" />
-          <StatCard title="Rejected" value={rejected} icon="×" />
-        </section>
+            <section className="stats-grid">
+              <StatCard title="Total Applications" value={total} icon="▤" />
+              <StatCard title="Interviews" value={interviews} icon="◷" />
+              <StatCard title="Offers" value={offers} icon="✧" />
+              <StatCard title="Rejected" value={rejected} icon="×" />
+            </section>
+          </>
+        )}
 
-        <section className="applications-section" id="applications">
+        <section
+          className="applications-section"
+          id={currentPage === "interviews" ? "interviews" : "applications"}
+        >
           <div className="section-heading">
             <div>
-              <h2>My Applications</h2>
-              <p>Manage and track your job applications.</p>
+              <h2>{currentPage === "interviews" ? "Interview Pipeline" : "My Applications"}</h2>
+              <p>
+                {currentPage === "interviews"
+                  ? `${interviews} application${interviews === 1 ? "" : "s"} currently in the interview stage.`
+                  : "Manage and track your job applications."}
+              </p>
             </div>
           </div>
 
@@ -212,27 +283,33 @@ function App() {
               onChange={(e) => setSearch(e.target.value)}
             />
 
-            <select
-              className="filter-select"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="All">All statuses</option>
-              <option value="Applied">Applied</option>
-              <option value="Interview">Interview</option>
-              <option value="Offer">Offer</option>
-              <option value="Rejected">Rejected</option>
-            </select>
+            {currentPage !== "interviews" && (
+              <select
+                className="filter-select"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="All">All statuses</option>
+                <option value="Applied">Applied</option>
+                <option value="Interview">Interview</option>
+                <option value="Offer">Offer</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            )}
           </div>
 
           <div className="job-list">
-            {filteredJobs.length === 0 ? (
+            {visibleJobs.length === 0 ? (
               <div className="empty-state">
-                <h3>No applications found</h3>
-                <p>Add a job or change your search filters.</p>
+                <h3>{currentPage === "interviews" ? "No interviews yet" : "No applications found"}</h3>
+                <p>
+                  {currentPage === "interviews"
+                    ? "Applications marked as Interview will appear here."
+                    : "Add a job or change your search filters."}
+                </p>
               </div>
             ) : (
-              filteredJobs.map((job) => (
+              visibleJobs.map((job) => (
                 <JobCard
                   key={job.id}
                   job={job}

@@ -1,15 +1,18 @@
 
 :root {
-  font-family: Inter, Arial, sans-serif;
+  font-family: "Segoe UI", Arial, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   font-weight: 400;
+  color: #29372f;
+  background: #f5f2e9;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: #f5f2e9;
 }
 
 button,
